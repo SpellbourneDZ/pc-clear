@@ -1,0 +1,32 @@
+<Window x:Class="PCClear.SnapshotWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Снимки диска" Width="920" Height="590"
+        MinWidth="680" MinHeight="450" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI"
+        FontSize="14" Loaded="Window_Loaded" Foreground="{StaticResource Ink}">
+    <Border Padding="24" Background="{StaticResource Canvas}">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Margin="0,0,0,13">
+                <TextBlock Text="Снимки диска" Style="{StaticResource DialogTitle}"/>
+                <TextBlock x:Name="Location" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+            </StackPanel>
+            <WrapPanel Grid.Row="1" Margin="0,0,0,7">
+                <ComboBox x:Name="Earlier" Width="175" Height="40" DisplayMemberPath="Label" Margin="0,0,8,5"
+                          AutomationProperties.Name="Исходный снимок" SelectionChanged="Choice_Changed"/>
+                <ComboBox x:Name="Later" Width="175" Height="40" DisplayMemberPath="Label" Margin="0,0,8,5"
+                          AutomationProperties.Name="Снимок для сравнения" SelectionChanged="Choice_Changed"/>
+                <Button x:Name="Compare" Content="Сравнить" Style="{StaticResource Action}" Margin="0,0,8,5" Click="Compare_Click" IsEnabled="False"/>
+                <Button x:Name="SaveCurrent" Content="Сохранить текущий анализ" Style="{StaticResource Primary}" Margin="0,0,8,5" Click="Save_Click"/>
+            </WrapPanel>
+            <DataGrid x:Name="Changes" Grid.Row="2" AutomationProperties.Name="Разница по папкам">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Папка" Width="*" MinWidth="126" Binding="{Binding FolderLabel}" SortMemberPath="Folder" ElementStyle="{StaticResource TableText}"/>
+                    <DataGridTextColumn Header="Было" Width="94" Binding="{Binding BeforeLabel}" SortMemberPath="Before" ElementStyle="{StaticResource TableText}"/>
+                    <DataGridTextColumn Header="Стало" Width="94" Binding="{Binding AfterLabel}" SortMemberPath="After" ElementStyle="{StaticResource TableText}"/>
+                    <DataGridTextColumn Header="Разница" Width="100" Binding="{Binding DeltaLabel}" SortMemberPath="Delta" ElementStyle="{StaticResource TableText}"/>
+                    <DataGridTextColumn Header="Состояние" Width="183" Binding="{Binding State}" ElementStyle="{StaticResource TableText}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock x:Name="Info" Grid.Row="3" Style="{StaticResource MutedText}" Margin="0,9,0,0" AutomationProperties.LiveSetting="Polite"/>
+        </Grid>
+    </Border>
+</Window>

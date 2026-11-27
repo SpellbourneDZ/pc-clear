@@ -1,0 +1,7 @@
+src/bin/
+src/obj/
+/release/
+/.vs/
+*.user
+*.suo
+pc-clear-test-error.txt

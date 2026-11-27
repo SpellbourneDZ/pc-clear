@@ -1,0 +1,22 @@
+name: Сообщить об ошибке
+description: Проблема с установкой или работой PC Clear
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Версии PC Clear и Windows
+      placeholder: "PC Clear 2.3.0, Windows 11 25H2 x64"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести
+      description: Опишите действия, ожидаемый результат и то, что произошло.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Дополнительные сведения
+      description: Добавьте текст ошибки или снимок экрана.
