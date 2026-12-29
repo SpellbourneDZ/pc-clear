@@ -30,6 +30,8 @@ public sealed class StorageMeter : FrameworkElement
         nameof(Fraction), typeof(double), typeof(StorageMeter),
         new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public bool Circular { get; set; }
+
     public double Fraction
     {
         get => (double)GetValue(FractionProperty);
@@ -54,6 +56,11 @@ public sealed class StorageMeter : FrameworkElement
         double used = Math.Clamp(Fraction, 0, 1) * segments;
         var track = SystemParameters.HighContrast ? SystemColors.GrayTextBrush : Track;
         var highlight = SystemParameters.HighContrast ? SystemColors.HighlightBrush : Used;
+        if (Circular)
+        {
+            DrawDial(context, track, highlight);
+            return;
+        }
         for (int i = 0; i < segments; i++)
         {
             var segment = new Rect(i * pitch, 0, width, ActualHeight);
@@ -61,6 +68,24 @@ public sealed class StorageMeter : FrameworkElement
             double visible = Math.Clamp(used - i, 0, 1);
             if (visible > 0)
                 context.DrawRoundedRectangle(highlight, null, new Rect(segment.X, 0, width * visible, ActualHeight), 2, 2);
+        }
+    }
+
+    private void DrawDial(DrawingContext context, Brush track, Brush highlight)
+    {
+        const int steps = 64;
+        double radius = Math.Min(ActualWidth, ActualHeight) * .5 - 2;
+        if (radius < 1) return;
+        double thickness = radius * .048;
+        var empty = new Pen(track, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var filled = new Pen(highlight, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var center = new Point(ActualWidth / 2, ActualHeight / 2);
+        for (int i = 0; i < steps; i++)
+        {
+            double angle = Math.Tau * i / steps;
+            var direction = new Vector(Math.Sin(angle), -Math.Cos(angle));
+            context.DrawLine(i < Math.Round(steps * Fraction) ? filled : empty,
+                center + direction * radius * .79, center + direction * radius);
         }
     }
 

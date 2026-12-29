@@ -58,6 +58,8 @@ internal static class SelfTest
             var launch = AppTools.UninstallCommand(msi with { IsMsi = false, Command = $"\"{exe}\" /test \"extra arg\"" });
             Check(launch?.FileName == exe && launch.Arguments == "/test \"extra arg\"", "EXE command");
             Check(AppTools.UninstallCommand(msi with { IsMsi = false, Command = "reg.exe /test" }) is null, "Relative command");
+            Check(AppTools.UninstallCommand(msi with { IsMsi = false, Command = SystemTools.SystemFile("cmd.exe") + " /?" }) is null,
+                "No command interpreter for uninstallation");
             Check(DiskCheck.ToolStart(DiskTools.SystemDrive, DiskCheckMode.Repair).ArgumentList.Last() == "/f", "Disk repair command");
             var help = DiskCheck.HiddenTool("chkdsk.exe");
             help.ArgumentList.Add("/?");
@@ -306,8 +308,36 @@ internal static class SelfTest
         using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             Check(target.Scan(true) is { Files: 2, Bytes: 56, Skipped: 1 }, "Cleanup skips files open by other applications");
         Check(File.Exists(locked) && File.Exists(personal) && Directory.Exists(nvidia), "Cleanup preserves open files and paths");
-        Check(KnownCleanup.Apply([new CleanupCandidate(target, target.Scan(false))]) is { Files: 0, Skipped: 1 } && File.Exists(locked),
+        Check(KnownCleanup.Apply([CleanupCandidate.Inspect(target)]) is { Files: 0, Skipped: 1 } && File.Exists(locked),
             "Cleanup rejects folders outside the known catalog");
+
+        var inspected = CleanupCandidate.Inspect(target);
+        string later = WriteOld(nvidia, "later.bin", 15);
+        File.AppendAllText(locked, "changed");
+        var repeated = target.Scan(remove: true, preview: inspected.Preview);
+        Check(repeated is { Files: 0, Skipped: 2 } && File.Exists(locked) && File.Exists(later),
+            "Detailed cleanup must not remove new or changed files");
+        using (var stopped = new CancellationTokenSource())
+        {
+            stopped.Cancel();
+            try
+            {
+                CleanupCandidate.Inspect(target, stopped.Token);
+                throw new InvalidOperationException("Cleanup cancellation ignored");
+            }
+            catch (OperationCanceledException) { }
+        }
+        Check(WindowsRepair.Percent("Завершено 42,3%") == 42 && WindowsRepair.Percent("100 %") == 100
+            && WindowsRepair.Percent("415%") == null && WindowsRepair.Percent("Windows") == null, "Windows repair progress");
+        foreach (bool files in new[] { false, true })
+        {
+            var tool = WindowsRepair.Start(files);
+            Check(tool.CreateNoWindow && !tool.UseShellExecute && tool.RedirectStandardOutput && tool.RedirectStandardError
+                && Path.GetFileName(tool.FileName) == (files ? "sfc.exe" : "dism.exe")
+                && tool.ArgumentList.Last() == (files ? "/scannow" : "/RestoreHealth"), "Native repair without a console");
+        }
+        Check(WindowsServices.DriveLetter("67") == "C:" && WindowsServices.DriveLetter("D") == "D:"
+            && WindowsServices.DriveLetter("0") == null, "Disk letter mapping");
 
         string beforePath = Directory.CreateDirectory(Path.Combine(local, "Before")).FullName;
         WriteOld(beforePath, "sample.txt", 24);

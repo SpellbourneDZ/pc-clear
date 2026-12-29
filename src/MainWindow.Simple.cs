@@ -9,6 +9,9 @@ public partial class MainWindow
     private const int StartupSection = 5;
     private const int DownloadsSection = 6;
     private const int JournalSection = 7;
+    private const int CleanupSection = 8;
+    private const int DiagnosisSection = 9;
+    private int returnPage;
     private bool simpleInterface = true;
     private bool showDiskExtras;
 
@@ -17,14 +20,16 @@ public partial class MainWindow
         if (!loaded || InterfaceModes.SelectedIndex < 0) return;
         simpleInterface = InterfaceModes.SelectedIndex == 0;
         ApplyInterface();
-        LocalRecords.SaveInterfaceMode(advanced: !simpleInterface);
+        if (rememberInterface) LocalRecords.SaveInterfaceMode(advanced: !simpleInterface);
     }
 
     private void ApplyInterface()
     {
+        Grid.SetColumn(HeaderBar, simpleInterface ? 0 : 1);
+        Grid.SetColumnSpan(HeaderBar, simpleInterface ? 2 : 1);
         AdvancedRail.Visibility = VisibleWhen(!simpleInterface);
         RailColumn.Width = new GridLength(simpleInterface ? 0 : 214);
-        SimpleBrandMark.Visibility = SimpleBrandText.Visibility = VisibleWhen(simpleInterface);
+        SimpleSearch.Visibility = SimpleBrandMark.Visibility = SimpleBrandText.Visibility = VisibleWhen(simpleInterface);
         AdvancedMaintenanceOverview.Visibility = VisibleWhen(!simpleInterface);
         SimpleMaintenancePreview.Visibility = VisibleWhen(simpleInterface);
         MaintenanceHeading.Text = simpleInterface ? "Настроить обслуживание" : "Обслуживание";
@@ -47,17 +52,27 @@ public partial class MainWindow
         StartupPage.Visibility = VisibleWhen(page == StartupSection);
         DownloadsPage.Visibility = VisibleWhen(page == DownloadsSection);
         JournalPage.Visibility = VisibleWhen(page == JournalSection);
+        CleanupPage.Visibility = VisibleWhen(page == CleanupSection);
+        DiagnosisPage.Visibility = VisibleWhen(page == DiagnosisSection);
+        BackToTools.Content = returnPage switch
+        {
+            CleanupSection => "←  К проверке", 1 => "←  К анализу диска", 3 => "←  К диагностике",
+            DiagnosisSection => "←  К результатам", _ => simpleInterface ? "←  На главную" : "←  К обслуживанию"
+        };
         BackToTools.Visibility = VisibleWhen(page != 0 && (simpleInterface || page >= StartupSection));
         UpdateDiskExtras();
+        UpdateDriveOverview();
         UpdateGlobalCancel();
     }
 
     private void BackToTools_Click(object sender, RoutedEventArgs e)
     {
-        Navigate(0);
-        if (!simpleInterface) HomeNav.Focus();
+        int previous = returnPage;
+        Navigate(previous);
+        if (previous != 0) BackToTools.Focus();
+        else if (!simpleInterface) HomeNav.Focus();
         else if (busy) InterfaceModes.Focus();
-        else SimpleHome.CleanAction.Focus();
+        else SimpleHome.CheckAction.Focus();
     }
 
     private void SimpleToolSelected(SimpleTool tool)
@@ -66,6 +81,7 @@ public partial class MainWindow
         var e = new RoutedEventArgs();
         switch (tool)
         {
+            case SimpleTool.Check: QuickCheck(); break;
             case SimpleTool.Cleanup: KnownCleanup_Click(KnownCleanupButton, e); break;
             case SimpleTool.Maintenance: Navigate(MaintenancePage); break;
             case SimpleTool.Disk: Navigate(1); break;
@@ -81,9 +97,15 @@ public partial class MainWindow
     private void SingleDiagnosis_Click(object sender, RoutedEventArgs e)
     {
         if (busy || sender is not Button { Tag: DiagnosticPane pane }) return;
-        var window = new DiagnosticsWindow(this);
-        window.ShowOnly(pane);
-        window.ShowDialog();
+        OpenDiagnostics(pane);
+    }
+
+    private void OpenDiagnostics(DiagnosticPane? pane)
+    {
+        if (busy) return;
+        DiagnosisPage.ShowOnly(pane);
+        Navigate(DiagnosisSection);
+        BackToTools.Focus();
     }
 
     private void DiskExtras_Click(object sender, RoutedEventArgs e)
@@ -102,8 +124,8 @@ public partial class MainWindow
 
     private void UpdateGlobalCancel()
     {
-        var work = fileSearch ?? scan;
-        GlobalCancel.Visibility = VisibleWhen(busy && page != 1 && work is not null);
+        var work = checking ?? fileSearch ?? scan;
+        GlobalCancel.Visibility = VisibleWhen(busy && (checking != null ? page != CleanupSection : page != 1 || DriveOverview.IsVisible) && work is not null);
         GlobalCancel.IsEnabled = work is { IsCancellationRequested: false };
     }
 

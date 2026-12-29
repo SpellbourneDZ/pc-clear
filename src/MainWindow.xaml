@@ -9,13 +9,21 @@
     <Grid Background="{StaticResource Canvas}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailColumn" Width="0"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Border Grid.ColumnSpan="2" Background="{StaticResource Paper}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="25,7">
+        <Border x:Name="HeaderBar" Grid.ColumnSpan="2" Background="{StaticResource Paper}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="25,7">
             <DockPanel>
                 <ListBox x:Name="InterfaceModes" Style="{StaticResource Segmented}" SelectedIndex="0"
                          DockPanel.Dock="Right" SelectionChanged="InterfaceMode_Changed" AutomationProperties.Name="Режим интерфейса">
                     <ListBoxItem Content="Простой"/>
                     <ListBoxItem Content="Расширенный"/>
                 </ListBox>
+                <Button x:Name="SimpleSearch" Style="{StaticResource Action}" DockPanel.Dock="Right" MinHeight="35"
+                        Padding="12,0" Margin="0,0,13,0" Click="CommandPalette_Click" AutomationProperties.Name="Найти инструмент">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource LineIcon}" Data="{StaticResource IconSearch}" Width="15" Height="15"/>
+                        <TextBlock Text="Поиск" Margin="8,0,14,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Ctrl K" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border x:Name="SimpleBrandMark" Width="27" Height="27" Background="#3A3A3A" CornerRadius="7" Margin="0,0,9,0">
                         <Path Stroke="White" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
@@ -52,7 +60,7 @@
                 <StackPanel DockPanel.Dock="Bottom" Margin="2,0,2,0">
                     <Button x:Name="JournalButton" Content="Журнал действий" Style="{StaticResource RailAction}" Click="Journal_Click"/>
                     <Border BorderBrush="#3A3A3A" BorderThickness="0,1,0,0" Margin="8,12,8,13"/>
-                    <TextBlock Text="Версия 2.3" Foreground="#BCBCBC" FontSize="12" Margin="9,0"/>
+                    <TextBlock Text="Версия 2.4" Foreground="#BCBCBC" FontSize="12" Margin="9,0"/>
                 </StackPanel>
                 <Grid VerticalAlignment="Top">
                     <Border x:Name="NavigationMarker" Height="44" VerticalAlignment="Top" Background="{StaticResource RailSelection}"
@@ -97,6 +105,8 @@
             <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
             <local:SimpleHomeView x:Name="SimpleHome"/>
+            <local:CleanupView x:Name="CleanupPage" Visibility="Collapsed"/>
+            <local:DiagnosticsView x:Name="DiagnosisPage" Visibility="Collapsed"/>
             <local:StartupView x:Name="StartupPage" Visibility="Collapsed"/>
             <local:DownloadsView x:Name="DownloadsPage" Visibility="Collapsed"/>
             <local:JournalView x:Name="JournalPage" Visibility="Collapsed"/>
@@ -174,7 +184,7 @@
                                         <Border DockPanel.Dock="Left" Style="{StaticResource TaskIcon}"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}"/></Border>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="Временные файлы и кэш" Style="{StaticResource TaskTitle}"/>
-                                            <TextBlock x:Name="TempEstimate" Text="Файлы Temp, кэш DirectX и отчёты о сбоях старше 48 часов" Style="{StaticResource TaskDetail}"/>
+                                            <TextBlock x:Name="TempEstimate" Text="Временные данные Windows, игр и отчёты о сбоях старше двух дней" Style="{StaticResource TaskDetail}"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </CheckBox>
@@ -249,14 +259,14 @@
                                         </StackPanel>
                                     </CheckBox>
                                     <CheckBox x:Name="CleanShaderCaches" Style="{StaticResource TaskChoice}"
-                                              AutomationProperties.Name="Кэши шейдеров" Checked="CleanupChoice_Changed" Unchecked="CleanupChoice_Changed">
+                                              AutomationProperties.Name="Кэш игр и видеокарты" Checked="CleanupChoice_Changed" Unchecked="CleanupChoice_Changed">
                                         <StackPanel>
                                             <TextBlock Text="Кэши шейдеров" Style="{StaticResource TaskTitle}"/>
-                                            <TextBlock x:Name="ShaderEstimate" Text="NVIDIA, AMD, Intel и Steam. Игры могут заново скомпилировать шейдеры" Style="{StaticResource TaskDetail}"/>
+                                            <TextBlock x:Name="ShaderEstimate" Text="NVIDIA, AMD, Intel и Steam. Первый запуск игры может занять больше времени" Style="{StaticResource TaskDetail}"/>
                                         </StackPanel>
                                     </CheckBox>
                                     <CheckBox x:Name="CleanDeliveryCache" Style="{StaticResource TaskChoice}"
-                                              AutomationProperties.Name="Кэш оптимизации доставки Windows" Checked="CleanupChoice_Changed" Unchecked="CleanupChoice_Changed">
+                                              AutomationProperties.Name="Файлы доставки обновлений" Checked="CleanupChoice_Changed" Unchecked="CleanupChoice_Changed">
                                         <StackPanel>
                                             <TextBlock Text="Кэш оптимизации доставки Windows" Style="{StaticResource TaskTitle}"/>
                                             <TextBlock x:Name="DeliveryEstimate" Text="Временные файлы доставки обновлений. Нужны права администратора" Style="{StaticResource TaskDetail}"/>
@@ -276,13 +286,50 @@
             </ScrollViewer>
 
             <Grid x:Name="DiskPage" Margin="32,23,32,22" Visibility="Collapsed">
+                <ScrollViewer x:Name="DriveOverview" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                    <StackPanel MaxWidth="1110">
+                        <DockPanel Margin="0,0,0,20">
+                            <Button x:Name="ChooseFolder" Style="{StaticResource Action}" DockPanel.Dock="Right" Content="Выбрать папку"
+                                    Click="ScanFolder_Click" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="Что занимает место?" Style="{StaticResource DialogTitle}"/>
+                                <TextBlock Text="Нажмите на диск, чтобы увидеть размеры папок и файлов. Анализ ничего не удалит"
+                                           Style="{StaticResource MutedText}" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <ItemsControl x:Name="DriveCards" Margin="0,0,-12,0" AutomationProperties.Name="Выбор диска для анализа">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Action}" Padding="18,16" Margin="0,0,12,12"
+                                            HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" Click="DriveCard_Click">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Path Data="{StaticResource IconDrive}" Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" Width="21" Height="21" Margin="0,0,10,0"/>
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="17"/>
+                                            </DockPanel>
+                                            <local:StorageMeter Height="13" Fraction="{Binding Fraction}" Margin="0,16,0,9"/>
+                                            <TextBlock Text="{Binding Capacity}" Style="{StaticResource MutedText}" FontWeight="Normal"/>
+                                            <TextBlock Text="Начать анализ   →" Margin="0,15,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="DriveHint" Style="{StaticResource MutedText}" Margin="0,6,0,0"
+                                   Text="Вложенные папки можно открывать сразу после анализа. Повторная проверка не понадобится"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid x:Name="DiskDetails">
                 <Grid.Resources><local:DiskMapLabelVisibility x:Key="DiskMapLabelVisibility"/></Grid.Resources>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <TextBlock Text="Анализ диска" Style="{StaticResource Title}"/>
-                    <TextBlock Text="Найдите, какие папки и файлы занимают больше всего места." Style="{StaticResource MutedText}" Margin="0,5,0,17"/>
+                    <TextBlock Text="Дважды нажмите на папку, чтобы увидеть её содержимое. После удаления или добавления файлов запустите анализ снова" Style="{StaticResource MutedText}" Margin="0,5,0,17"/>
                     <WrapPanel>
                         <ComboBox x:Name="Drives" MinWidth="240" Height="40" VerticalContentAlignment="Center" Margin="0,0,8,8"
                                   AutomationProperties.Name="Диск для анализа" DisplayMemberPath="Label"/>
@@ -294,9 +341,9 @@
                 </StackPanel>
                 <Border Grid.Row="1" Style="{StaticResource Card}" Padding="15,10" Margin="0,3,0,12">
                     <StackPanel>
-                        <TextBlock x:Name="DiskPath" Text="Расположение не выбрано" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                        <TextBlock x:Name="DiskPath" Text="Готово к анализу" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                        <TextBlock x:Name="DiskSummary" Text="После сканирования здесь появятся размеры папок и файлов."
+                        <TextBlock x:Name="DiskSummary" Text="Сканирование может занять несколько минут. Его можно отменить."
                                    Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
                         <DockPanel x:Name="AnalysisProgress" Visibility="Collapsed" Margin="0,8,0,0"
                                    ToolTip="До завершения сканирования процент приблизительный.">
@@ -311,7 +358,7 @@
                 <DockPanel Grid.Row="2" Margin="0,0,0,10">
                     <Button x:Name="ParentFolder" Content="↑  Выше" Style="{StaticResource Action}" DockPanel.Dock="Right"
                             Margin="8,0,0,0" IsEnabled="False" Click="ParentFolder_Click"/>
-                    <Button x:Name="ExportDiskCsv" Content="CSV" Style="{StaticResource Action}" DockPanel.Dock="Right"
+                    <Button x:Name="ExportDiskCsv" Content="Сохранить отчёт" Style="{StaticResource Action}" DockPanel.Dock="Right"
                             Margin="8,0,0,0" IsEnabled="False"
                             ToolTip="Сохранить результаты в CSV" AutomationProperties.Name="Сохранить CSV" Click="ExportDiskCsv_Click"/>
                     <Grid>
@@ -480,13 +527,14 @@
                     <Button x:Name="DiskCleanupButton" Content="Подробная очистка" Style="{StaticResource Action}"
                             Margin="0,0,8,4" Click="KnownCleanup_Click"/>
                 </WrapPanel>
+                </Grid>
             </Grid>
 
             <Grid x:Name="AppsPage" Margin="32,23,32,22" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel>
                     <TextBlock Text="Приложения" Style="{StaticResource Title}"/>
-                    <TextBlock Text="Установленные программы и игры. Удаление и проверка остатков." Style="{StaticResource MutedText}" Margin="0,5,0,17"/>
+                    <TextBlock Text="Выберите программу или игру. После удаления можно проверить оставшиеся папки и настройки." Style="{StaticResource MutedText}" Margin="0,5,0,17"/>
                     <DockPanel>
                         <Button Content="Обновить" DockPanel.Dock="Right" Style="{StaticResource Action}" Margin="8,0,0,0" Click="RefreshApps_Click"/>
                         <Grid>
@@ -568,8 +616,8 @@
             </Grid>
 
             <ScrollViewer x:Name="RepairPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Margin="32,23,32,22">
-                    <TextBlock x:Name="RepairHeading" Text="Что не работает?" Style="{StaticResource Title}" Margin="0,0,0,12"/>
+                <StackPanel Margin="30,18,30,10" MaxWidth="1110">
+                    <TextBlock x:Name="RepairHeading" Text="Что не работает?" Style="{StaticResource DialogTitle}" Margin="0,0,0,12"/>
                     <StackPanel>
                         <Border x:Name="AdvancedDiagnosticsOverview" Style="{StaticResource Card}" Background="{StaticResource AccentTint}" Padding="20,17" Margin="0,0,0,19">
                             <DockPanel>
@@ -582,46 +630,71 @@
                                 </StackPanel>
                             </DockPanel>
                         </Border>
-                        <UniformGrid x:Name="SimpleDiagnosticsOverview" Columns="2" Margin="0,0,-10,11" Visibility="Collapsed">
+                        <UniformGrid x:Name="SimpleDiagnosticsOverview" Columns="2" Margin="0,0,-10,2" Visibility="Collapsed">
                             <UniformGrid.Resources>
                                 <Style TargetType="Button" BasedOn="{StaticResource Action}">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="MinHeight" Value="76"/>
+                                    <Setter Property="MinHeight" Value="98"/>
+                                    <Setter Property="FontWeight" Value="Normal"/>
                                     <Setter Property="Margin" Value="0,0,10,10"/>
-                                    <Setter Property="Padding" Value="15,10"/>
+                                    <Setter Property="Padding" Value="17,12"/>
                                 </Style>
                             </UniformGrid.Resources>
                             <Button x:Name="OpenSymptom" AutomationProperties.Name="Windows выдаёт ошибки"
                                     Tag="{x:Static local:DiagnosticPane.Symptoms}" Click="SingleDiagnosis_Click">
                                 <StackPanel>
+                                    <Path Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" HorizontalAlignment="Left" Width="21" Height="21" Margin="0,0,0,9"
+                                          Data="M2 3 H22 V17 H2 Z M12 17 V21 M7 21 H17 M12 7 V10 M12 13 v0.2"/>
                                     <TextBlock Text="Windows выдаёт ошибки" Style="{StaticResource TaskTitle}" FontSize="16"/>
-                                    <TextBlock Text="Проводник, запуск Windows и обновления." Style="{StaticResource TaskDetail}"/>
+                                    <TextBlock Text="Проводник, запуск Windows и обновления" Style="{StaticResource TaskDetail}"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="OpenLoad" AutomationProperties.Name="Компьютер тормозит"
                                     Tag="{x:Static local:DiagnosticPane.Load}" Click="SingleDiagnosis_Click">
                                 <StackPanel>
+                                    <Path Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" HorizontalAlignment="Left" Width="21" Height="21" Margin="0,0,0,9"
+                                          Data="M1 12 H6 L10 3 L15 21 L19 12 H23"/>
                                     <TextBlock Text="Компьютер тормозит" Style="{StaticResource TaskTitle}" FontSize="16"/>
-                                    <TextBlock Text="Посмотреть, какие программы создают нагрузку." Style="{StaticResource TaskDetail}"/>
+                                    <TextBlock Text="Узнать, какие программы нагружают компьютер" Style="{StaticResource TaskDetail}"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="OpenNetwork" AutomationProperties.Name="Проблемы с интернетом"
                                     Tag="{x:Static local:DiagnosticPane.Network}" Click="SingleDiagnosis_Click">
                                 <StackPanel>
+                                    <Path Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" HorizontalAlignment="Left" Width="21" Height="21" Margin="0,0,0,9"
+                                          Data="M2 8 Q12 -1 22 8 M5 12 Q12 6 19 12 M8 16 Q12 12 16 16 M12 20 v0.4"/>
                                     <TextBlock Text="Проблемы с интернетом" Style="{StaticResource TaskTitle}" FontSize="16"/>
-                                    <TextBlock Text="Проверить подключение к сети и доступ к сайту." Style="{StaticResource TaskDetail}"/>
+                                    <TextBlock Text="Проверить подключение к сети и доступ к сайту" Style="{StaticResource TaskDetail}"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="OpenStorage" AutomationProperties.Name="Проверить состояние дисков"
                                     Tag="{x:Static local:DiagnosticPane.Storage}" Click="SingleDiagnosis_Click">
                                 <StackPanel>
+                                    <Path Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" HorizontalAlignment="Left" Width="21" Height="21" Margin="0,0,0,9"
+                                          Data="M2 14 L5 4 H19 L22 14 V20 H2 V14 H22 M6 17 h0.4 M10 17 h0.4"/>
                                     <TextBlock Text="Проверить состояние дисков" Style="{StaticResource TaskTitle}" FontSize="16"/>
-                                    <TextBlock Text="Температура, износ и ошибки SSD и HDD." Style="{StaticResource TaskDetail}"/>
+                                    <TextBlock Text="Узнать, есть ли ошибки, и проверить температуру" Style="{StaticResource TaskDetail}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="FolderIssue" Click="OpenProfileCheck_Click" AutomationProperties.Name="Пропали папки">
+                                <StackPanel>
+                                    <Path Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" HorizontalAlignment="Left" Width="21" Height="21" Margin="0,0,0,9"
+                                          Data="M2 5 H9 L12 8 H22 V20 H2 Z M2 11 H22"/>
+                                    <TextBlock Text="Пропали папки" Style="{StaticResource TaskTitle}" FontSize="16"/>
+                                    <TextBlock Text="Проверить рабочий стол, документы и другие папки Windows" Style="{StaticResource TaskDetail}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="ShortcutIssueButton" Click="ShortcutIssue_Click" AutomationProperties.Name="Ярлыки не работают">
+                                <StackPanel>
+                                    <Path Style="{StaticResource LineIcon}" Stroke="{StaticResource Ink}" HorizontalAlignment="Left" Width="21" Height="21" Margin="0,0,0,9"
+                                          Data="M10 3 H3 V21 H21 V14 M12 12 L21 3 M14 3 H21 V10"/>
+                                    <TextBlock Text="Ярлыки не работают" Style="{StaticResource TaskTitle}" FontSize="16"/>
+                                    <TextBlock Text="Найти ярлыки удалённых программ и файлов" Style="{StaticResource TaskDetail}"/>
                                 </StackPanel>
                             </Button>
                         </UniformGrid>
                         <Expander x:Name="RepairTools" Style="{StaticResource ToolDisclosure}" Padding="0,9,0,0">
-                            <Expander.Header><TextBlock Text="Инструменты восстановления" Style="{StaticResource Section}" FontSize="17"/></Expander.Header>
+                            <Expander.Header><TextBlock Text="Исправление ошибок и оптимизация диска" Style="{StaticResource Section}" FontSize="17"/></Expander.Header>
                         <StackPanel>
                         <Border Style="{StaticResource Card}" Padding="18,13" Margin="0,0,0,9">
                             <StackPanel>
@@ -657,9 +730,11 @@
                                     <ProgressBar x:Name="DiskCheckProgress" Height="5" Maximum="100" Margin="0,9,0,0"
                                                  Foreground="{StaticResource Accent}" Background="{StaticResource Line}" BorderThickness="0"
                                                  AutomationProperties.Name="Ход проверки диска"/>
+                                    <Expander Header="Подробный отчёт Windows" Margin="0,9,0,0">
                                     <TextBox x:Name="DiskCheckLog" Height="148" IsReadOnly="True" Margin="0,9,0,0" Padding="11,8"
                                              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch" FontSize="12"
                                              AutomationProperties.Name="Отчёт по диску"/>
+                                    </Expander>
                                     <Button x:Name="ScheduleDisk" Content="Запланировать проверку при перезагрузке" Style="{StaticResource Action}"
                                             Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,9,0,0" Click="ScheduleDisk_Click"/>
                                 </StackPanel>
@@ -668,9 +743,14 @@
                         <Border Style="{StaticResource Card}" Padding="18,13" Margin="0,0,0,9">
                             <StackPanel>
                                 <TextBlock Text="Системные файлы Windows" Style="{StaticResource Section}"/>
-                                <TextBlock Text="Проверяет и восстанавливает системные файлы Windows."
+                                <TextBlock Text="Если Windows выдаёт ошибки или встроенные программы не открываются, проверьте системные файлы."
                                            Style="{StaticResource MutedText}" Margin="0,4,0,10"/>
-                                <Button x:Name="RepairWindowsAction" Content="Восстановить Windows" Style="{StaticResource Action}" HorizontalAlignment="Left" Click="RepairWindows_Click"/>
+                                <Button x:Name="RepairWindowsAction" Content="Восстановить файлы" Style="{StaticResource Action}" HorizontalAlignment="Left" Click="RepairWindows_Click"/>
+                                <ProgressBar x:Name="RepairProgress" Height="5" Maximum="100" Visibility="Collapsed" Margin="0,10,0,0"
+                                             Foreground="{StaticResource Accent}" Background="{StaticResource Line}" BorderThickness="0"
+                                             AutomationProperties.Name="Ход восстановления Windows"/>
+                                <TextBlock x:Name="RepairResult" Style="{StaticResource MutedText}" Margin="0,9,0,0"
+                                           Text="Windows запросит разрешение администратора" AutomationProperties.LiveSetting="Polite"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Padding="18,13">
@@ -683,8 +763,6 @@
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
-                    <TextBlock x:Name="RepairResult" Style="{StaticResource MutedText}" Margin="0,11,0,0"
-                               Text="Для проверки диска и восстановления Windows могут понадобиться права администратора." AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
                         </Expander>
                     </StackPanel>
@@ -715,7 +793,7 @@
                         <Grid>
                             <TextBox x:Name="CommandQuery" Height="42" Padding="12,0" VerticalContentAlignment="Center"
                                      AutomationProperties.Name="Поиск инструмента" TextChanged="CommandQuery_Changed"/>
-                            <TextBlock Text="Название инструмента" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                            <TextBlock Text="Например, «компьютер тормозит» или «мало места»" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                                        Margin="13,0,0,0" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">

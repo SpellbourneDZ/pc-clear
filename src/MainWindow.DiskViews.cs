@@ -8,6 +8,20 @@ namespace PCClear;
 
 public partial class MainWindow
 {
+    private void UpdateDriveOverview()
+    {
+        bool choose = simpleInterface && diskFolder == null && scan == null;
+        DriveOverview.Visibility = VisibleWhen(choose);
+        DiskDetails.Visibility = VisibleWhen(!choose);
+    }
+
+    private async void DriveCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || sender is not Button { DataContext: DriveCard card }) return;
+        Drives.SelectedItem = card.Choice;
+        await ScanAsync(card.Choice.Root);
+    }
+
     private enum DiskView { Files, Largest, Map, Types }
     private DiskView CurrentDiskView => (DiskView)Math.Max(0, DiskMode.SelectedIndex);
     private DiskTypeRow? diskTypeFilter;
@@ -200,5 +214,23 @@ public partial class MainWindow
             return $"Сохранён отчёт {Path.GetFileName(dialog.FileName)}.";
         });
         LoadAppsIfNeeded();
+    }
+}
+
+internal sealed record DriveCard(DriveChoice Choice, string Title, double Fraction, string Capacity)
+{
+    internal static DriveCard From(DriveChoice choice)
+    {
+        string title = DiskTools.Paths.Equals(choice.Root, DiskTools.SystemDrive)
+            ? $"Системный диск ({choice.ShortLabel})" : choice.Label;
+        try
+        {
+            var drive = new DriveInfo(choice.Root);
+            long total = drive.TotalSize, free = drive.TotalFreeSpace;
+            if (total > 0) return new(choice, title, Math.Clamp(1d - (double)free / total, 0, 1),
+                $"Свободно {DiskTools.Bytes(free)} из {DiskTools.Bytes(total)}");
+        }
+        catch (Exception ex) when (DiskTools.FileError(ex)) { }
+        return new(choice, title, 0, "Размер диска недоступен");
     }
 }

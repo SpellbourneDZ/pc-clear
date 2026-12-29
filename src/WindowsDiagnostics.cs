@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
 using System.Net;
@@ -26,20 +25,30 @@ internal sealed record StorageReading(int Number, string Name, string Media, str
     public string ErrorsLabel => $"{ReadErrors?.ToString() ?? "—"} / {WriteErrors?.ToString() ?? "—"}";
 }
 
+internal sealed record SymptomReport(string Summary, string Advice, string Details)
+{
+    internal string FullText => string.Join("\n\n", Summary, Advice, Details);
+}
+
+internal sealed record NetworkCheck(string Title, string Advice, string Details);
+
 internal static partial class WindowsDiagnostics
 {
     private const string ProbeHost = "www.microsoft.com";
     private static readonly HttpClient Network = new(new HttpClientHandler { AllowAutoRedirect = false });
 
-    internal static string Read(DiagnosticSymptom symptom)
+    internal static SymptomReport Read(DiagnosticSymptom symptom)
     {
         if (symptom == DiagnosticSymptom.Explorer)
         {
             var profile = ProfileHealth.Read();
             var problems = profile.Findings.Where(f => f.State != ProfilePathState.Present)
                 .Select(f => $"{f.Name} · {f.Status} · {f.Path ?? "—"}");
-            return profile.Summary + "\n" + string.Join("\n", problems) + "\n\n" +
-                profile.Events + "\n\nДействие: откройте проверку профиля и проверьте найденные пути после исправления.";
+            string advice = profile.Findings.Any(item => item.CanCreate)
+                ? "Откройте список папок и создайте недостающие. Удалённые файлы можно поискать в корзине или резервной копии"
+                : profile.EventCount > 0 ? "В журнале Windows есть записи о сбоях. Сравните время событий с моментом, когда возникла проблема"
+                : "Если папка не открывается, проверьте её расположение в списке папок";
+            return new(profile.Summary, advice, (string.Join("\n", problems) + "\n\n" + profile.Events).Trim());
         }
 
         if (symptom == DiagnosticSymptom.Startup)
@@ -47,20 +56,22 @@ internal static partial class WindowsDiagnostics
             var current = StartupTools.Read();
             string events = Events("Microsoft-Windows-Diagnostics-Performance/Operational",
                 "(EventID=100 or EventID=101 or EventID=102 or EventID=103)");
-            return $"Активных записей автозагрузки — {current.Count(item => !item.Stored && !item.WindowsDisabled)}.\n\n{events}\n\n" +
-                "Действие: проверьте автозагрузку. После следующего входа сравните новые события с предыдущими.";
+            int count = current.Count(item => !item.Stored && !item.WindowsDisabled);
+            return new($"В автозагрузке включено программ — {count}",
+                count > 0 ? "Отключите только знакомые программы, которые редко используете. При следующем входе посмотрите, стал ли компьютер запускаться быстрее"
+                    : "Если компьютер работает медленно после запуска, откройте «Компьютер тормозит» и начните замер", events);
         }
 
         long? free = CleanupTools.SystemFree();
         using var update = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
         using var servicing = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
         bool restart = update is not null || servicing is not null;
-        return $"Свободно на системном диске — {(free is long bytes ? DiskTools.Bytes(bytes) : "нет данных")}.\n" +
-            (restart ? "Windows сообщает о незавершённой перезагрузке.\n" : "Признаков ожидаемой перезагрузки по журналу обслуживания нет.\n") +
-            "\n" + Events("System", "Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (Level=2 or Level=3)") +
-            "\n\n" + (restart ? "Действие: сохраните работу, перезагрузите ПК и проверьте обновления снова."
-                : free is < 10737418240 ? "Действие: проверьте свободное место и повторите поиск обновлений."
-                : "Действие: откройте историю обновлений и сверьте код ошибки с последним событием.");
+        return new(restart ? "Windows ожидает перезагрузки" :
+                $"Свободное место на системном диске — {(free is long bytes ? DiskTools.Bytes(bytes) : "нет данных")}",
+            restart ? "Сохраните работу, перезагрузите компьютер и проверьте обновления снова"
+                : free is < 10737418240 ? "На диске мало места. Попробуйте освободить его и повторить обновление"
+                : "Посмотрите последние ошибки ниже. Если обновление прервалось, повторите его в параметрах Windows",
+            Events("System", "Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (Level=2 or Level=3)"));
     }
 
     private static string Events(string channel, string filter)
@@ -106,53 +117,24 @@ internal static partial class WindowsDiagnostics
     [GeneratedRegex("""(?i)(?:[A-Z]:[\\/]|\\\\[^\s\\]+\\|%(?:USERPROFILE|LOCALAPPDATA|APPDATA|TEMP)%\\)[^\r\n"<>|]*""")]
     private static partial Regex PrivatePath();
 
-    internal static ProcessStartInfo StorageCommand() => DiskCheck.HiddenPowerShell("""
-        $WarningPreference = 'SilentlyContinue'
-        $ErrorActionPreference = 'Stop'
-        $devices = @(Get-PhysicalDisk -ErrorAction SilentlyContinue)
-        $result = @(
-            foreach ($d in Get-Disk) {
-                $partitions = @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue |
-                    Where-Object { $_.DriveLetter -match '^[A-Z]$' } | ForEach-Object { "$($_.DriveLetter):" })
-                $counter = $null
-                try { $counter = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
-                $matched = @($devices | Where-Object { $_.UniqueId -and $_.UniqueId -eq $d.UniqueId })
-                $media = ''
-                if ($matched.Count -eq 1) {
-                    $media = [string]$matched[0].MediaType
-                    if ($null -eq $counter) { try { $counter = $matched[0] | Get-StorageReliabilityCounter -ErrorAction Stop } catch {} }
-                }
-                [pscustomobject]@{
-                    Number = [int]$d.Number; Name = [string]$d.FriendlyName; Media = $media; Bus = [string]$d.BusType
-                    Letters = [string]($partitions -join ', ')
-                    Health = [string]$d.HealthStatus; Temperature = $counter.Temperature; Wear = $counter.Wear
-                    Hours = $counter.PowerOnHours; ReadErrors = $counter.ReadErrorsUncorrected
-                    WriteErrors = $counter.WriteErrorsUncorrected
-                }
-            }
-        )
-        ConvertTo-Json -InputObject $result -Compress
-        """);
-
     internal static async Task<StorageReading[]> StorageAsync(bool elevated)
     {
+        if (!elevated) return await Task.Run(WindowsServices.Storage);
         ConcurrentQueue<string> lines = new();
-        int exit = elevated
-            ? await DiskCheck.RunAsync(DiskTools.SystemDrive, DiskCheckMode.ReadStorage, new Progress<string>(lines.Enqueue))
-            : await DiskCheck.RunToolAsync(StorageCommand(), lines.Enqueue);
+        int exit = await DiskCheck.RunAsync(DiskTools.SystemDrive, DiskCheckMode.ReadStorage, new InlineReport(lines.Enqueue));
         string? json = lines.LastOrDefault(line => line.TrimStart().StartsWith('['));
         if (exit != 0 || json is null) throw new IOException("Windows не предоставила сведения о накопителях.");
         try { return JsonSerializer.Deserialize<StorageReading[]>(json) ?? []; }
         catch (JsonException ex) { throw new IOException("Не удалось прочитать данные накопителей.", ex); }
     }
 
-    internal static async Task<string> NetworkAsync(CancellationToken token)
+    internal static async Task<NetworkCheck> NetworkAsync(CancellationToken token)
     {
         var active = NetworkInterface.GetAllNetworkInterfaces()
             .Where(item => item.OperationalStatus == OperationalStatus.Up &&
                 item.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .Select(item => (item.Name, Properties: item.GetIPProperties())).ToArray();
-        if (active.Length == 0) return "Адаптеры · подключение отсутствует. Проверьте кабель или подключитесь к Wi-Fi.";
+        if (active.Length == 0) return new("Нет подключения к сети", "Проверьте кабель или подключитесь к Wi-Fi и повторите проверку", "");
         List<string> report = [$"Адаптеры · {string.Join(", ", active.Select(item => item.Name))}"];
         var gateways = active.SelectMany(item => item.Properties.GatewayAddresses.Select(ip => ip.Address))
             .Where(ip => !ip.Equals(IPAddress.Any) && !ip.Equals(IPAddress.IPv6Any)).Distinct().Take(5).ToArray();
@@ -178,18 +160,24 @@ internal static partial class WindowsDiagnostics
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { resolved = false; }
         }
         report.Add($"DNS · {(resolved ? "имя Microsoft разрешается" : "имя Microsoft не разрешается")}");
+        bool connected = false;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             timeout.CancelAfter(TimeSpan.FromSeconds(6));
             try
             {
                 using var response = await Network.GetAsync($"https://{ProbeHost}/", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                connected = true;
                 report.Add($"HTTPS · получен ответ HTTP {(int)response.StatusCode}");
             }
             catch (HttpRequestException) { report.Add("HTTPS · соединение не установлено."); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { report.Add("HTTPS · время ожидания истекло."); }
         }
-        if (!resolved) report.Add("Действие: очистите кэш DNS и повторите проверку.");
-        return string.Join("\n", report);
+        string details = string.Join("\n", report);
+        if (connected) return new("Сайт Microsoft ответил",
+            "Если не открывается только один сайт, попробуйте зайти на него позже", details);
+        return !resolved
+            ? new("Не удалось узнать адрес сайта", "Проверьте подключение к Wi-Fi или кабель. Если с ними всё в порядке, нажмите «Обновить адреса сайтов»", details)
+            : new("Не удалось открыть сайт Microsoft", "Попробуйте открыть другой сайт. Если сайты недоступны на всех устройствах, проверьте роутер", details);
     }
 }

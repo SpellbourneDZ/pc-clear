@@ -15,7 +15,7 @@ public partial class MainWindow
 
     private void OpenCommands()
     {
-        if (CommandLayer.IsVisible) return;
+        if (CommandLayer.IsVisible || busy && page is DiagnosisSection or CleanupSection) return;
         previousFocus = Keyboard.FocusedElement;
         commands =
         [
@@ -23,11 +23,15 @@ public partial class MainWindow
             new("Анализ диска", "папки место размеры хранилище", () => Navigate(1)),
             new("Приложения", "игры steam удалить деинсталляция", () => Navigate(2)),
             new("Диагностика Windows", "диск chkdsk ярлыки sfc dism оптимизация", () => Navigate(3)),
-            new("Подробная очистка", "кэш nvidia dxcache мусор", () => KnownCleanup_Click(KnownCleanupButton, new RoutedEventArgs())),
+            new("Быстрая проверка", "проверить компьютер с чего начать место", QuickCheck),
+            new("Компьютер тормозит", "медленно работает зависает процессор память", () => OpenDiagnostics(DiagnosticPane.Load)),
+            new("Проблемы с интернетом", "нет сети интернета не работает интернет не открываются сайты wifi wi-fi", () => OpenDiagnostics(DiagnosticPane.Network)),
+            new("Состояние дисков", "здоровье износ температура ssd hdd", () => OpenDiagnostics(DiagnosticPane.Storage)),
+            new("Очистить временные файлы", "мало места нет места кэш кеш nvidia dxcache мусор освободить диск", () => KnownCleanup_Click(KnownCleanupButton, new RoutedEventArgs())),
             new("Журнал действий", "история откат реестр восстановление", () => Journal_Click(JournalButton, new RoutedEventArgs())),
-            new("Автозагрузка", "запуск при входе", () => OpenStartup_Click(OpenStartup, new RoutedEventArgs())),
+            new("Автозагрузка", "запуск при входе отключить автозапуск долго включается компьютер", () => OpenStartup_Click(OpenStartup, new RoutedEventArgs())),
             new("Центр диагностики", "сеть dns нагрузка ssd hdd температура обновления", () => Diagnostics_Click(DiagnosticsButton, new RoutedEventArgs())),
-            new("Проводник и профиль", "папка windows user", () => OpenProfileCheck_Click(OpenProfileCheck, new RoutedEventArgs())),
+            new("Проводник и профиль", "папка пропали папки рабочий стол документы windows user", () => OpenProfileCheck_Click(OpenProfileCheck, new RoutedEventArgs())),
             new("Крупные файлы в «Загрузках»", "старые загрузки архивы образы установщики", () => Navigate(DownloadsSection))
         ];
         if (busy) commands = commands[..4];
@@ -91,7 +95,15 @@ public partial class MainWindow
             if (CommandLayer.IsVisible) CloseCommands(); else OpenCommands();
             return;
         }
-        if (!CommandLayer.IsVisible) return;
+        if (!CommandLayer.IsVisible)
+        {
+            if (e.Key == Key.Escape && BackToTools.IsVisible && !busy)
+            {
+                BackToTools_Click(BackToTools, new());
+                e.Handled = true;
+            }
+            return;
+        }
         switch (e.Key)
         {
             case Key.Escape: CloseCommands(); break;

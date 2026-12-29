@@ -79,7 +79,7 @@ public partial class MainWindow
         PreviewUpdates.Visibility = value.Updates is null ? Visibility.Visible : Visibility.Collapsed;
         BrowserEstimate.Text = $"К очистке — {DiskTools.Bytes(value.Browser)} · файлы старше 48 часов";
         ApplicationEstimate.Text = $"К очистке — {DiskTools.Bytes(value.Application)} · файлы старше 48 часов";
-        ShaderEstimate.Text = $"К очистке — {DiskTools.Bytes(value.Shader)}. Игры могут заново скомпилировать шейдеры";
+        ShaderEstimate.Text = $"К очистке — {DiskTools.Bytes(value.Shader)}. Первый запуск игры может занять больше времени";
         DeliveryEstimate.Text = value.Delivery is long delivery
             ? $"По оценке Windows — {DiskTools.Bytes(delivery)}. Нужны права администратора"
             : "Размер недоступен. Для очистки нужны права администратора";
@@ -138,7 +138,7 @@ public partial class MainWindow
                 {
                     CacheCategory.Browser => "Кэши браузеров",
                     CacheCategory.Application => "Кэши программ",
-                    _ => "Кэши шейдеров"
+                    _ => "Кэш игр и видеокарты"
                 }, ScanCache(category, libraries, cutoff, remove: true))).ToArray();
             });
             results.AddRange(cleanedCaches);
@@ -197,14 +197,14 @@ public partial class MainWindow
     private void InvalidateCleanupPreview()
     {
         cleanupPreview = null;
-        TempEstimate.Text = "Файлы Temp, кэш DirectX и отчёты о сбоях старше 48 часов";
+        TempEstimate.Text = "Временные данные Windows, игр и отчёты о сбоях старше двух дней";
         ThumbnailEstimate.Text = "Временные миниатюры Проводника";
         RecycleEstimate.Text = "Окончательное удаление файлов из корзины";
         UpdateEstimate.Text = "Очистка хранилища компонентов. Нужны права администратора";
         AdditionalCacheTitle.Text = "Дополнительные кэши";
         BrowserEstimate.Text = "Chrome, Edge, Brave, Vivaldi, Chromium, Firefox и Opera";
         ApplicationEstimate.Text = "Discord, Spotify, Steam, VS Code и инструменты разработки";
-        ShaderEstimate.Text = "NVIDIA, AMD, Intel и Steam. Игры могут заново скомпилировать шейдеры";
+        ShaderEstimate.Text = "NVIDIA, AMD, Intel и Steam. Первый запуск игры может занять больше времени";
         DeliveryEstimate.Text = "Временные файлы доставки обновлений. Нужны права администратора";
         CleanupEstimate.Text = "Оцените, сколько места можно освободить.";
         PreviewCleanup.Content = "Оценить очистку";

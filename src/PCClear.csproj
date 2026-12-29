@@ -11,7 +11,7 @@
     <RepositoryUrl>https://github.com/SpellbourneDZ/pc-clear</RepositoryUrl>
     <RootNamespace>PCClear</RootNamespace>
     <ApplicationIcon>App.ico</ApplicationIcon>
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="App.ico" />

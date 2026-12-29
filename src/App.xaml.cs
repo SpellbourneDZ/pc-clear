@@ -34,6 +34,7 @@ public partial class App : Application
             return;
         }
 
-        new MainWindow().Show();
+        MainWindow ??= new MainWindow();
+        MainWindow.Show();
     }
 }

@@ -42,7 +42,7 @@
                     <Button x:Name="Recheck" Content="Проверить снова" Style="{StaticResource Action}" Margin="0,0,8,5" Click="Check_Click"/>
                     <Button x:Name="CopyReport" Content="Скопировать отчёт" Style="{StaticResource Action}" IsEnabled="False"
                             Margin="0,0,8,5" Click="Copy_Click"/>
-                    <Button Content="Справка Microsoft" Style="{StaticResource Action}" Margin="0,0,8,5" Click="Help_Click"/>
+                    <Button Content="Как вернуть файлы" Style="{StaticResource Action}" Margin="0,0,8,5" Click="Help_Click"/>
                 </WrapPanel>
             </StackPanel>
         </Grid>

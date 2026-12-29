@@ -14,8 +14,14 @@ internal sealed record ProcessLoad(string Name, int Id, double Cpu, long Memory,
 
 internal sealed record LoadReport(double? Cpu, uint? PeakMemory, double? DiskRate, ProcessLoad[] Processes)
 {
+    internal string Advice => PeakMemory >= 90
+        ? "Память почти заполнена. Сохраните работу и закройте ненужные программы или вкладки браузера"
+        : Cpu >= 80 ? "Процессор сильно загружен. Сначала проверьте программы в начале списка"
+        : Cpu is null || PeakMemory is null ? "Windows предоставила только часть данных. Повторите замер, когда компьютер начнёт тормозить"
+        : "Во время замера у процессора и памяти оставался запас. Если компьютер снова начнёт тормозить, повторите замер";
+
     public string Summary =>
-        $"ЦП в среднем · {(Cpu is double cpu ? $"{cpu.ToString("0.#", DiskTools.Russian)}%" : "нет данных")}  |  " +
+        $"Процессор в среднем · {(Cpu is double cpu ? $"{cpu.ToString("0.#", DiskTools.Russian)}%" : "нет данных")}  |  " +
         $"Пик памяти · {(PeakMemory is uint memory ? $"{memory}%" : "нет данных")}  |  " +
         $"Диски в среднем · {(DiskRate is double disk ? DiskTools.Bytes((long)disk) + "/с" : "нет данных")}";
 }

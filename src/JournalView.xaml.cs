@@ -77,7 +77,7 @@ public partial class JournalView : UserControl
         {
             bool created = false;
             int exit = await DiskCheck.RunAsync(DiskTools.SystemDrive, DiskCheckMode.RestorePoint,
-                new Progress<string>(line => { if (line == "PC_CLEAR_CREATED") created = true; }));
+                new InlineReport(line => { if (line == "PC_CLEAR_CREATED") created = true; }));
             string result = exit != 0 ? "Windows не смогла создать точку. Проверьте, включена ли защита системы."
                 : created ? "Точка восстановления создана." : "Windows не добавила новую точку. Возможно, недавно уже была создана другая.";
             LocalRecords.Add(JournalKind.RestorePoint, "Точка восстановления", result);

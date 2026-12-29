@@ -25,10 +25,22 @@ public partial class MainWindow : Window
     [GeneratedRegex(@"(?:Total|Всего)\s*:\s*(\d{1,3})\s*%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OverallCheckProgress();
 
-    public MainWindow()
+    private readonly bool rememberInterface;
+    public MainWindow() : this(true) { }
+
+    public MainWindow(bool rememberInterface)
     {
+        this.rememberInterface = rememberInterface;
         InitializeComponent();
         SimpleHome.ToolSelected += SimpleToolSelected;
+        CleanupPage.RefreshRequested += async () => await CheckAsync();
+        CleanupPage.StopRequested += () => checking?.Cancel();
+        CleanupPage.ApplyRequested += async () => await CleanReviewedAsync();
+        CleanupPage.StartupRequested += () => Navigate(StartupSection);
+        CleanupPage.DownloadsRequested += () => Navigate(DownloadsSection);
+        CleanupPage.ProfileRequested += () => OpenProfileCheck_Click(OpenProfileCheck, new RoutedEventArgs());
+        DiagnosisPage.StartupRequested += () => Navigate(StartupSection);
+        DiagnosisPage.RunChangeAsync = RunJobAsync;
         StartupPage.RunChangeAsync = JournalPage.RunChangeAsync = RunJobAsync;
         DownloadsPage.RefreshRequested += async () => await SearchDownloadsAsync();
         DownloadsPage.RecycleRequested += async () => await RecycleDownloadsAsync();
@@ -37,7 +49,7 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         if (loaded) return;
-        simpleInterface = !LocalRecords.ReadAdvancedInterface();
+        simpleInterface = !rememberInterface || !LocalRecords.ReadAdvancedInterface();
         InterfaceModes.SelectedIndex = simpleInterface ? 0 : 1;
         loaded = true;
         ApplyInterface();
@@ -50,7 +62,8 @@ public partial class MainWindow : Window
     {
         if (!busy) return;
         e.Cancel = true;
-        if (scan is not null || fileSearch is not null) CancelScan_Click(sender!, new RoutedEventArgs());
+        if (DiagnosisPage.Measuring) DiagnosisPage.Stop();
+        else if (checking is not null || scan is not null || fileSearch is not null) CancelScan_Click(sender!, new RoutedEventArgs());
         else ShowInfo("Дождитесь завершения текущей операции.");
     }
 
@@ -68,7 +81,7 @@ public partial class MainWindow : Window
             DriveDetail.Text = $"Занято {DiskTools.Bytes(total - free)} из {DiskTools.Bytes(total)}";
             DrivePercent.Text = $"Занято {usage * 100:0}%";
             DriveMeter.SetUsage(usage);
-            SimpleHome.SetDrive(DriveTitle.Text, DriveFree.Text, DriveDetail.Text, usage);
+            SimpleHome.SetDrive(DriveTitle.Text, DiskTools.Bytes(free), DiskTools.Bytes(total), usage);
         }
         catch (Exception ex) when (DiskTools.FileError(ex)) { }
     }
@@ -80,6 +93,9 @@ public partial class MainWindow : Window
         var choices = DiskTools.Drives();
         Drives.ItemsSource = choices;
         RepairDrives.ItemsSource = choices;
+        DriveCards.ItemsSource = choices.Select(DriveCard.From).ToArray();
+        DriveHint.Text = choices.Length == 0 ? "Не нашли доступных дисков. Выберите папку или подключите диск и откройте этот раздел снова" :
+            "Вложенные папки можно открывать сразу после анализа. Повторная проверка не понадобится";
         Drives.SelectedItem = choices.FirstOrDefault(choice => DiskTools.Paths.Equals(choice.Root, disk)) ?? choices.FirstOrDefault();
         RepairDrives.SelectedItem = choices.FirstOrDefault(choice => DiskTools.Paths.Equals(choice.Root, repair)) ?? choices.FirstOrDefault();
     }
@@ -90,10 +106,19 @@ public partial class MainWindow : Window
     private void Navigate(int destination, bool pointer = false)
     {
         if (!busy && page != destination) Status.Text = "Готово";
+        if (page != destination)
+            returnPage = (page, destination) switch
+            {
+                (1, CleanupSection or DownloadsSection) => 1,
+                (CleanupSection, StartupSection or DownloadsSection) => CleanupSection,
+                (3, DiagnosisSection) => 3,
+                (DiagnosisSection, StartupSection) => DiagnosisSection,
+                _ => 0
+            };
         page = destination;
         ShowActivePage();
         RadioButton[] links = [HomeNav, DiskNav, AppsNav, RepairNav];
-        int railSection = destination switch { MaintenancePage or StartupSection => 0, DownloadsSection => 1, JournalSection => -1, _ => destination };
+        int railSection = destination switch { MaintenancePage or StartupSection => 0, DownloadsSection => 1, JournalSection => -1, CleanupSection => 0, DiagnosisSection => 3, _ => destination };
         if (railSection >= 0)
         {
             links[railSection].IsChecked = true;
@@ -105,6 +130,7 @@ public partial class MainWindow : Window
         }
         NavigationMarker.Visibility = VisibleWhen(railSection >= 0);
         if (destination is 1 or 3) LoadDrives();
+        if (destination == 0) RefreshDrive();
         if (destination == 2 && installed is null && !busy) _ = LoadAppsAsync();
         if (destination == StartupSection) _ = StartupPage.RefreshAsync();
         if (destination == DownloadsSection) _ = SearchDownloadsAsync();
@@ -144,13 +170,17 @@ public partial class MainWindow : Window
         PreviewCleanup.IsEnabled = PreviewUpdates.IsEnabled = OpenStartup.IsEnabled = !busy;
         SimpleHome.IsEnabled = SimplePreviewCleanup.IsEnabled = SimpleDiagnosticsOverview.IsEnabled = !busy;
         KnownCleanupButton.IsEnabled = JournalButton.IsEnabled = DiagnosticsButton.IsEnabled = !busy;
-        Drives.IsEnabled = StartScan.IsEnabled = PickFolder.IsEnabled = !busy;
+        DriveOverview.IsEnabled = Drives.IsEnabled = StartScan.IsEnabled = PickFolder.IsEnabled = !busy;
         CancelScan.IsEnabled = (fileSearch ?? scan) is { IsCancellationRequested: false };
         CancelScan.Visibility = fileSearch is not null || scan is not null ? Visibility.Visible : Visibility.Collapsed;
         AppsPage.IsEnabled = !busy;
         StartupPage.IsEnabled = JournalPage.IsEnabled = DownloadsPage.IsEnabled = !busy;
         RepairDiskActions.IsEnabled = RepairWindowsAction.IsEnabled = RepairLinkActions.IsEnabled = ScheduleDisk.IsEnabled = !busy;
         OpenProfileCheck.IsEnabled = !busy;
+        CleanupPage.IsEnabled = !busy || checking != null;
+        bool keepPage = busy && page is DiagnosisSection or CleanupSection;
+        BackToTools.IsEnabled = AdvancedRail.IsEnabled = SimpleSearch.IsEnabled = !keepPage;
+        InterfaceModes.IsEnabled = !busy;
         UpdateGlobalCancel();
         UpdateOptimizeButton();
         UpdateDiskButtons();
@@ -180,8 +210,21 @@ public partial class MainWindow : Window
             ShowInfo("Выберите хотя бы одну задачу обслуживания.");
             return;
         }
-        if (recycle && !Confirm("Очистить корзину системного диска?", "Выбранная задача окончательно удалит все файлы из корзины системного диска."))
-            return;
+        if (clean || thumbnails || recycle || updates || caches.Length > 0 || delivery)
+        {
+            var tasks = new List<string>();
+            if (clean) tasks.Add("Временные файлы Windows, кэш графики и отчёты о сбоях старше двух дней");
+            if (thumbnails) tasks.Add("Миниатюры изображений и видео");
+            if (caches.Contains(CacheCategory.Browser)) tasks.Add("Копии страниц и картинок из браузеров");
+            if (caches.Contains(CacheCategory.Application)) tasks.Add("Временные данные приложений");
+            if (caches.Contains(CacheCategory.Shader)) tasks.Add("Кэш игр и видеокарты. Игры могут дольше запускаться");
+            if (updates) tasks.Add("Старые версии компонентов Windows");
+            if (delivery) tasks.Add("Временные файлы доставки обновлений");
+            if (recycle) tasks.Add("Всё содержимое корзины системного диска");
+            string message = "Безвозвратно удалятся следующие данные\n\n• " + string.Join("\n• ", tasks);
+            if (links || disk) message += "\n\nДля остальных задач запустится только проверка.";
+            if (!Confirm("Запустить очистку?", message, recycle ? "Очистить вместе с корзиной" : "Очистить")) return;
+        }
         await RunJobAsync("Выполняется обслуживание…", async () =>
         {
             var results = new List<string>();
@@ -237,6 +280,7 @@ public partial class MainWindow : Window
         if (busy) return;
         using var tokenSource = new CancellationTokenSource();
         scan = tokenSource;
+        UpdateDriveOverview();
         var progress = new Progress<DiskScanProgress>(current =>
         {
             if (scan != tokenSource || tokenSource.IsCancellationRequested) return;
@@ -262,6 +306,7 @@ public partial class MainWindow : Window
             return $"Сканирование завершено. Просмотрено файлов — {DiskTools.Number(result.FileCount)}.";
         });
         scan = null;
+        UpdateDriveOverview();
         CancelScan.IsEnabled = false;
         CancelScan.Visibility = Visibility.Collapsed;
         if (!completed) AnalysisProgress.Visibility = Visibility.Collapsed;
@@ -285,6 +330,12 @@ public partial class MainWindow : Window
 
     private void CancelScan_Click(object sender, RoutedEventArgs e)
     {
+        if (checking is not null)
+        {
+            checking.Cancel();
+            UpdateGlobalCancel();
+            return;
+        }
         if (fileSearch is not null)
         {
             fileSearch.Cancel();
@@ -526,7 +577,7 @@ public partial class MainWindow : Window
     {
         if (RepairDrives.SelectedItem is not DriveChoice choice) { ShowInfo("Выберите доступный диск."); return; }
         if (repair && !Confirm("Исправить ошибки диска?",
-            $"CHKDSK исправит найденные ошибки на диске {choice.ShortLabel}. Сохраните открытые документы. Для занятого диска может потребоваться проверка при перезагрузке."))
+            $"Windows попробует исправить найденные ошибки на диске {choice.ShortLabel}. Сохраните открытые документы. Для занятого диска может потребоваться проверка при перезагрузке."))
             return;
         await RunJobAsync("Запуск проверки диска…", () =>
             ReportDiskOperationAsync(choice.Root, repair ? DiskCheckMode.Repair : DiskCheckMode.Scan));
@@ -561,7 +612,11 @@ public partial class MainWindow : Window
         if (mode != DiskCheckMode.Schedule) pendingBootCheck = null;
 
         DiskReportLink.Visibility = DiskReportPanel.Visibility = DiskCheckProgress.Visibility = Visibility.Visible;
-        if (page == 3) RepairTools.IsExpanded = true;
+        if (page == 3)
+        {
+            RepairTools.IsExpanded = true;
+            _ = Dispatcher.InvokeAsync(() => DiskReportPanel.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
         ScheduleDisk.Visibility = Visibility.Collapsed;
         DiskCheckProgress.Value = 0;
         DiskCheckProgress.IsIndeterminate = true;
@@ -635,15 +690,62 @@ public partial class MainWindow : Window
 
     private async void RepairWindows_Click(object sender, RoutedEventArgs e)
     {
-        if (!Confirm("Восстановить Windows?", "Запустятся DISM и SFC. Windows запросит права администратора. Проверка и восстановление могут занять несколько минут."))
+        if (busy || !Confirm("Восстановить системные файлы?",
+            "Windows запросит разрешение, проверит компоненты и попробует заменить повреждённые файлы. Может понадобиться интернет. Сохраните работу и не выключайте компьютер до завершения.", "Начать восстановление"))
             return;
-        await RunJobAsync("DISM и SFC запущены в отдельном окне…", async () =>
+
+        const string starting = "Ждём разрешения Windows…";
+        RepairResult.Text = starting;
+        RepairProgress.Visibility = Visibility.Visible;
+        RepairProgress.IsIndeterminate = true;
+        RepairResult.BringIntoView();
+        bool running = true;
+        var details = new List<string>();
+        var report = new Progress<string>(line =>
         {
-            int exit = await SystemTools.RepairWindows();
-            return RepairResult.Text = exit == 0 ? "DISM и SFC завершились. Код Windows — 0."
-                : $"DISM или SFC вернул код {exit}. Подробности есть в журналах Windows (DISM и CBS).";
+            if (!running) return;
+            var parts = line.Split(' ');
+            if (parts[0] is not ("components" or "files")) return;
+            if (parts.Length == 3 && parts[1] == "exit")
+            {
+                details.Add((parts[0] == "files" ? "SFC" : "DISM") + " · " + parts[2]);
+                return;
+            }
+            string message = parts[0] == "components" ? "1 из 2 · Восстанавливаем компоненты Windows" : "2 из 2 · Проверяем системные файлы";
+            RepairProgress.IsIndeterminate = true;
+            if (parts.Length == 2 && int.TryParse(parts[1], out int percent) && percent is >= 0 and <= 100)
+            {
+                RepairProgress.Value = percent;
+                RepairProgress.IsIndeterminate = false;
+                message += $" · {percent}%";
+            }
+            RepairResult.Text = Status.Text = message;
         });
+        try
+        {
+            await RunJobAsync(starting, async () =>
+            {
+                int code = await DiskCheck.RunAsync(DiskTools.SystemDrive, DiskCheckMode.RestoreWindows, report);
+                var result = WindowsRepair.Summary(code);
+                LocalRecords.Add(JournalKind.Diagnosis, "Восстановление Windows", string.Join("\n", new[] { result }.Concat(details)));
+                return result;
+            });
+        }
+        finally
+        {
+            running = false;
+            RepairProgress.Visibility = Visibility.Collapsed;
+            RepairResult.Text = Status.Text;
+        }
         LoadAppsIfNeeded();
+    }
+
+    private void ShortcutIssue_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        RepairTools.IsExpanded = true;
+        Dispatcher.InvokeAsync(() => RepairLinkActions.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+        ScanLinks_Click(sender, e);
     }
 
     private async void ScanLinks_Click(object sender, RoutedEventArgs e)

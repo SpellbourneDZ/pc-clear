@@ -1,0 +1,108 @@
+<UserControl x:Class="PCClear.DiagnosticsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{StaticResource Ink}">
+    <Border Padding="30,18,30,14" Background="{StaticResource Canvas}">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Margin="0,0,0,15">
+                <TextBlock x:Name="Heading" Text="Центр диагностики" Style="{StaticResource DialogTitle}"/>
+                <TextBlock x:Name="Intro" Style="{StaticResource MutedText}" Margin="0,5,0,0"/>
+            </StackPanel>
+            <TabControl x:Name="Panes" Grid.Row="1" BorderBrush="{StaticResource Line}">
+                <TabItem Header="Ошибки Windows" Padding="13,8" IsSelected="True">
+                    <DockPanel Margin="12">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <ComboBox x:Name="Symptom" Width="237" Height="40" SelectedIndex="0" SelectionChanged="Symptom_Changed"
+                                      AutomationProperties.Name="Симптом" Margin="0,0,8,5">
+                                <ComboBoxItem Content="Сбои Проводника"/>
+                                <ComboBoxItem Content="Windows долго запускается"/>
+                                <ComboBoxItem Content="Ошибка обновления Windows"/>
+                            </ComboBox>
+                            <Button x:Name="CheckSymptom" Content="Проверить" Style="{StaticResource Primary}" Margin="0,0,8,5" Click="Symptom_Click"/>
+                            <Button x:Name="SymptomAction" Visibility="Collapsed" Content="Открыть исправление" Style="{StaticResource Action}" Margin="0,0,8,5"
+                                    IsEnabled="False" Click="SymptomAction_Click"/>
+                            <Button x:Name="CopySymptom" Visibility="Collapsed" Content="Скопировать отчёт" Style="{StaticResource Action}" Margin="0,0,8,5"
+                                    IsEnabled="False" Click="Copy_Click" ToolTip="Убирает из отчёта локальное имя пользователя, имя ПК и абсолютные пути"/>
+                        </WrapPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock x:Name="SymptomTitle" Style="{StaticResource Section}" TextWrapping="Wrap" Margin="0,10,0,6" AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock x:Name="SymptomAdvice" Style="{StaticResource MutedText}" Margin="0,0,0,15"/>
+                                <Expander x:Name="SymptomDetails" Visibility="Collapsed" Header="События Windows">
+                                    <TextBox x:Name="SymptomResult" Padding="12,9" IsReadOnly="True" TextWrapping="Wrap" Margin="0,9,0,0"
+                                             AutomationProperties.Name="Результат диагностики по симптому"/>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Нагрузка" Padding="13,8">
+                    <DockPanel Margin="12">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <Button x:Name="StartMeasure" Content="Начать замер на 1 минуту" Style="{StaticResource Primary}" Margin="0,0,8,5" Click="Measure_Click"/>
+                            <Button x:Name="StopMeasure" Content="Отменить замер" Style="{StaticResource Action}" IsEnabled="False" Margin="0,0,8,5" Click="Cancel_Click"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="LoadSummary" DockPanel.Dock="Top" Text="Здесь появится результат измерения" Style="{StaticResource MutedText}" Margin="0,3,0,8"/>
+                        <ProgressBar x:Name="LoadProgress" DockPanel.Dock="Top" Height="5" Maximum="60" Visibility="Collapsed"
+                                     Foreground="{StaticResource Accent}" BorderThickness="0" Margin="0,0,0,8" AutomationProperties.Name="Ход замера нагрузки"/>
+                        <TextBlock x:Name="IoHint" Text="В столбце «Данные» учтены чтение и запись файлов, работа с сетью и другие операции."
+                                   DockPanel.Dock="Bottom" Style="{StaticResource MutedText}" FontSize="12" Margin="0,8,0,0"/>
+                        <DataGrid x:Name="Processes" AutomationProperties.Name="Процессы по нагрузке">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Программа" Width="*" Binding="{Binding Name}" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn x:Name="PidColumn" Header="PID" Width="75" Binding="{Binding Id}" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Процессор" Width="126" Binding="{Binding CpuLabel}" SortMemberPath="Cpu" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Память" Width="126" Binding="{Binding MemoryLabel}" SortMemberPath="Memory" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn x:Name="IoColumn" Header="Данные" Width="126" Binding="{Binding IoLabel}" SortMemberPath="Io" ElementStyle="{StaticResource TableText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Накопители" Padding="13,8">
+                    <DockPanel Margin="12">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button x:Name="Storage" Content="Проверить диски" Style="{StaticResource Primary}" Margin="0,0,8,5" Click="Storage_Click"/>
+                            <Button x:Name="StorageAdmin" Content="Проверить с правами администратора" Style="{StaticResource Action}" Margin="0,0,8,5" Click="StorageAdmin_Click"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="StorageSummary" DockPanel.Dock="Top" Text="Начните проверку, чтобы узнать, сообщает ли Windows о проблемах с дисками" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="StorageHint" Text="Часы показывают время работы диска. Прочерк означает, что Windows не передала эти данные."
+                                   DockPanel.Dock="Bottom" Style="{StaticResource MutedText}" Margin="0,8,0,0" FontSize="12"/>
+                        <DataGrid x:Name="Disks" AutomationProperties.Name="Состояние накопителей">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Накопитель" Width="*" MinWidth="140" Binding="{Binding NameLabel}" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Тип" Width="65" Binding="{Binding MediaLabel}" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Диски" Width="80" Binding="{Binding Letters}" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Состояние" Width="113" Binding="{Binding HealthLabel}" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Температура" Width="114" Binding="{Binding TemperatureLabel}" SortMemberPath="Temperature" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn Header="Износ" Width="75" Binding="{Binding WearLabel}" SortMemberPath="Wear" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn x:Name="HoursColumn" Header="Часы" Width="79" Binding="{Binding HoursLabel}" SortMemberPath="Hours" ElementStyle="{StaticResource TableText}"/>
+                                <DataGridTextColumn x:Name="ErrorsColumn" Header="Ошибки" Width="101" Binding="{Binding ErrorsLabel}" ElementStyle="{StaticResource TableText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Сеть" Padding="13,8">
+                    <DockPanel Margin="12">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button x:Name="Network" Content="Проверить подключение" Style="{StaticResource Primary}" Margin="0,0,8,5" Click="Network_Click"/>
+                            <Button x:Name="FlushDns" Visibility="Collapsed" Content="Обновить адреса сайтов" Style="{StaticResource Action}" Margin="0,0,8,5" Click="FlushDns_Click"/>
+                        </WrapPanel>
+                        <TextBlock Text="Для проверки PC Clear попробует открыть сайт microsoft.com." DockPanel.Dock="Bottom"
+                                   Style="{StaticResource MutedText}" FontSize="12" Margin="0,8,0,0"/>
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock x:Name="NetworkAdvice" Text="Не открываются сайты?" Style="{StaticResource Section}" TextWrapping="Wrap" Margin="0,10,0,6" AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock x:Name="NetworkHint" Text="Начните с проверки подключения. PC Clear проверит связь с роутером, найдёт адрес сайта и попробует подключиться. Настройки сети останутся прежними" Style="{StaticResource MutedText}" Margin="0,0,0,14"/>
+                                <Expander x:Name="NetworkDetails" Header="Подробности проверки" Visibility="Collapsed">
+                                    <TextBox x:Name="NetworkResult" Padding="12,9" IsReadOnly="True" TextWrapping="Wrap" Margin="0,8,0,0"
+                                             AutomationProperties.Name="Результат проверки сети"/>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+            <TextBlock x:Name="Status" Grid.Row="2" Visibility="Collapsed" Text="Готово" Style="{StaticResource MutedText}" Margin="0,9,0,0"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </Grid>
+    </Border>
+</UserControl>

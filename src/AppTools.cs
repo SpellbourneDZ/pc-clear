@@ -115,6 +115,9 @@ internal static partial class AppTools
         if (exe.StartsWith(@"\\", StringComparison.Ordinal) || !Path.IsPathFullyQualified(exe) || !File.Exists(exe))
             return null;
 
+        // Never open a terminal to execute an application's registered uninstall script.
+        if (Path.GetFileName(exe).ToLowerInvariant() is "cmd.exe" or "powershell.exe" or "pwsh.exe"
+            or "wt.exe" or "conhost.exe" or "cscript.exe" or "windowsterminal.exe") return null;
         return new ProcessStartInfo(exe, args)
         {
             UseShellExecute = true,

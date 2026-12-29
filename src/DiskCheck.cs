@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace PCClear;
 
-internal enum DiskCheckMode { Scan, Repair, Schedule, Optimize, CleanUpdates, EstimateUpdates, CleanDelivery, ReadStorage, RestorePoint, FlushDns }
+internal enum DiskCheckMode { Scan, Repair, Schedule, Optimize, CleanUpdates, EstimateUpdates, CleanDelivery, ReadStorage, RestorePoint, FlushDns, RestoreWindows }
 
 internal static class DiskCheck
 {
@@ -18,10 +18,9 @@ internal static class DiskCheck
 
     internal static async Task<int> RunAsync(string root, DiskCheckMode mode, IProgress<string> report)
     {
-        var tool = mode is DiskCheckMode.EstimateUpdates or DiskCheckMode.CleanDelivery ? null : ToolStart(root, mode);
         using var identity = WindowsIdentity.GetCurrent();
         if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            return await (tool is null ? RunWindowsCacheAsync(root, mode, report.Report) : RunToolAsync(tool, report.Report));
+            return await ExecuteAsync(root, mode, report.Report);
 
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(true, false);
@@ -65,7 +64,7 @@ internal static class DiskCheck
             || !pipeName.StartsWith(PipePrefix, StringComparison.Ordinal)
             || !Guid.TryParseExact(pipeName.AsSpan(PipePrefix.Length), "N", out _)
             || !uint.TryParse(parent, out uint parentProcess) || parentProcess == 0
-            || !Enum.TryParse(modeName, out DiskCheckMode mode) || mode.ToString() != modeName)
+            || !Enum.TryParse(modeName, out DiskCheckMode mode) || !Enum.IsDefined(mode) || mode.ToString() != modeName)
             return WorkerError;
 
         // The receiving UI may run without administrator rights.
@@ -78,8 +77,7 @@ internal static class DiskCheck
         using var writer = TextWriter.Synchronized(new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true });
         try
         {
-            return await (mode is DiskCheckMode.EstimateUpdates or DiskCheckMode.CleanDelivery ? RunWindowsCacheAsync(root, mode, writer.WriteLine)
-                : RunToolAsync(ToolStart(root, mode), writer.WriteLine));
+            return await ExecuteAsync(root, mode, writer.WriteLine);
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
@@ -87,6 +85,30 @@ internal static class DiskCheck
             catch (IOException) { }
             return WorkerError;
         }
+    }
+
+    private static async Task<int> ExecuteAsync(string root, DiskCheckMode mode, Action<string> report)
+    {
+        if (mode is DiskCheckMode.Scan or DiskCheckMode.Repair or DiskCheckMode.Schedule or
+            DiskCheckMode.Optimize or DiskCheckMode.CleanUpdates or DiskCheckMode.FlushDns)
+            return await RunToolAsync(ToolStart(root, mode), report);
+
+        if (!DiskTools.Paths.Equals(root, DiskTools.SystemDrive)) return WorkerError;
+        if (mode == DiskCheckMode.RestoreWindows) return await WindowsRepair.RunAsync(report);
+        if (mode is DiskCheckMode.EstimateUpdates or DiskCheckMode.CleanDelivery)
+            return await RunWindowsCacheAsync(root, mode, report);
+
+        return await Task.Run(() =>
+        {
+            if (mode == DiskCheckMode.ReadStorage)
+                report(System.Text.Json.JsonSerializer.Serialize(WindowsServices.Storage()));
+            else if (mode == DiskCheckMode.RestorePoint)
+            {
+                if (WindowsServices.CreateRestorePoint()) report("PC_CLEAR_CREATED");
+            }
+            else return WorkerError;
+            return 0;
+        });
     }
 
     private static async Task<int> RunWindowsCacheAsync(string root, DiskCheckMode mode, Action<string> report)
@@ -103,20 +125,9 @@ internal static class DiskCheck
     {
         if (root.Length != 3 || !char.IsAsciiLetter(root[0]) || root[1..] != @":\")
             throw new ArgumentException("Выберите локальный диск.");
-        if (mode is DiskCheckMode.ReadStorage or DiskCheckMode.RestorePoint or DiskCheckMode.FlushDns)
+        if (mode == DiskCheckMode.FlushDns)
         {
             if (!DiskTools.Paths.Equals(root, DiskTools.SystemDrive)) throw new ArgumentException("Выберите системный диск.");
-            if (mode == DiskCheckMode.ReadStorage) return WindowsDiagnostics.StorageCommand();
-            if (mode == DiskCheckMode.RestorePoint)
-                return HiddenPowerShell("""
-                    $ErrorActionPreference = 'Stop'
-                    $before = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | ForEach-Object SequenceNumber)
-                    Checkpoint-Computer -Description 'PC Clear' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
-                    $after = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Where-Object {
-                        $_.Description -eq 'PC Clear' -and $_.SequenceNumber -notin $before
-                    })
-                    if ($after.Count -gt 0) { 'PC_CLEAR_CREATED' }
-                    """);
             var dns = HiddenTool("ipconfig.exe");
             dns.ArgumentList.Add("/flushdns");
             return dns;
@@ -172,17 +183,6 @@ internal static class DiskCheck
             StandardErrorEncoding = encoding,
             WorkingDirectory = Environment.SystemDirectory
         };
-    }
-
-    internal static ProcessStartInfo HiddenPowerShell(string script)
-    {
-        var start = HiddenTool(@"WindowsPowerShell\v1.0\powershell.exe");
-        start.StandardOutputEncoding = Encoding.UTF8;
-        start.StandardErrorEncoding = Encoding.UTF8;
-        foreach (string arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-            Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n" + script)) })
-            start.ArgumentList.Add(arg);
-        return start;
     }
 
     internal static async Task<int> RunToolAsync(ProcessStartInfo start, Action<string> report)

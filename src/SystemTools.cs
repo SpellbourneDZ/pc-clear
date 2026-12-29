@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
 using Microsoft.VisualBasic.FileIO;
 
 namespace PCClear;
@@ -50,37 +49,6 @@ internal static class SystemTools
         using var process = Process.Start(start) ?? throw new IOException("Не удалось запустить процесс.");
         await process.WaitForExitAsync();
         return process.ExitCode;
-    }
-
-    internal static Task<int> RepairWindows()
-    {
-        string script = $$"""
-            $Host.UI.RawUI.WindowTitle = 'PC Clear — DISM и SFC'
-            & {{Quote(SystemFile("dism.exe"))}} /Online /Cleanup-Image /RestoreHealth
-            $dism = $LASTEXITCODE
-            & {{Quote(SystemFile("sfc.exe"))}} /scannow
-            $sfc = $LASTEXITCODE
-            Write-Host "`nDISM: $dism | SFC: $sfc"
-            [void](Read-Host 'Нажмите Enter, чтобы закрыть окно')
-            if ($sfc -ne 0) { exit $sfc }
-            exit $dism
-            """;
-        return ElevatedConsole(script);
-    }
-
-    private static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
-
-    private static Task<int> ElevatedConsole(string script)
-    {
-        var start = new ProcessStartInfo(SystemFile(@"WindowsPowerShell\v1.0\powershell.exe"))
-        {
-            UseShellExecute = true,
-            Verb = "runas",
-            WorkingDirectory = Environment.SystemDirectory
-        };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
-            start.ArgumentList.Add(arg);
-        return RunProcess(start);
     }
 
     internal static void Explorer(string path)

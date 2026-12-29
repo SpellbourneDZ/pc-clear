@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 
@@ -108,16 +107,11 @@ public partial class ProfileWindow : Window
         ResultText.Visibility = Visibility.Visible;
     }
 
-    private void Help_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo(
-                "https://support.microsoft.com/en-us/windows/security/identity-signin/fix-a-corrupted-user-profile")
-            { UseShellExecute = true });
-        }
-        catch (Win32Exception) { ShowResult("Не удалось открыть справку в браузере."); }
-    }
+    private void Help_Click(object sender, RoutedEventArgs e) => PromptWindow.Inform(this,
+        "Кнопка «Создать папки» вернёт только пустые папки.\n\n" +
+        "1. Откройте корзину на рабочем столе. Если видите нужную папку, нажмите на неё правой кнопкой и выберите «Восстановить».\n\n" +
+        "2. Если документы хранились в облаке, проверьте его корзину и историю версий.\n\n" +
+        "3. Если файлов нет, проверьте резервные копии. Пока ищете файлы, не запускайте очистку и не очищайте корзину.");
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {

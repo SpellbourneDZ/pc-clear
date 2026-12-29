@@ -131,11 +131,13 @@ internal static class DiskTools
             Path.Combine(localData, "Temp"));
     }
 
-    internal static CleanResult CleanFolders(IEnumerable<string> roots, DateTime cutoff, bool remove, string? tempRoot = null)
+    internal static CleanResult CleanFolders(IEnumerable<string> roots, DateTime cutoff, bool remove, string? tempRoot = null,
+        CancellationToken token = default, Dictionary<string, FileStamp>? preview = null)
     {
         long bytes = 0, counted = 0, skipped = 0;
         foreach (string directory in roots.Distinct(Paths))
         {
+            token.ThrowIfCancellationRequested();
             if (!Directory.Exists(directory)) continue;
             if (!PlainPath(directory))
             {
@@ -143,10 +145,10 @@ internal static class DiskTools
                 continue;
             }
             var root = new DirectoryInfo(directory);
-            var entries = Entries(root, () => skipped++).Where(item =>
+            var entries = Entries(root, () => skipped++, token).Where(item =>
                 !Paths.Equals(directory, tempRoot) || !Paths.Equals(item.Name, ".net"));
             foreach (var item in entries.SelectMany(item =>
-                item is DirectoryInfo child ? Walk(child, () => skipped++) : [item]))
+                item is DirectoryInfo child ? Walk(child, () => skipped++, token) : [item]))
             {
                 if (item is not FileInfo file) continue;
                 try
@@ -168,8 +170,17 @@ internal static class DiskTools
                     if (remove)
                     {
                         using var unusedByApps = File.OpenHandle(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Delete);
+                        file.Refresh();
+                        if (!file.Exists || file.CreationTimeUtc >= cutoff || file.LastWriteTimeUtc >= cutoff ||
+                            preview != null && (!preview.TryGetValue(file.FullName, out var stamp) || stamp != FileStamp.Of(file)))
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        length = file.Length;
                         file.Delete();
                     }
+                    else if (preview != null) preview[file.FullName] = FileStamp.Of(file);
                     bytes += length;
                     counted++;
                 }
@@ -184,6 +195,11 @@ internal sealed record DriveChoice(string Root, string Volume)
 {
     public string ShortLabel => Root[..2];
     public string Label => $"{ShortLabel}  •  {(string.IsNullOrWhiteSpace(Volume) ? "Локальный диск" : Volume)}";
+}
+
+internal readonly record struct FileStamp(long Size, DateTime Written, DateTime Created)
+{
+    internal static FileStamp Of(FileInfo file) => new(file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
 }
 
 internal sealed record CleanResult(long Bytes, long Files, long Skipped);

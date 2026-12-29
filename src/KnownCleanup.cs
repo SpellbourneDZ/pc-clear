@@ -6,18 +6,39 @@ internal enum CleanupGroup { Temporary, CrashReports, Graphics, Browser, Applica
 
 internal sealed record CleanupTarget(string Path, CleanupGroup Group, bool OldOnly, bool TemporaryRoot = false)
 {
-    internal CleanResult Scan(bool remove) =>
-        DiskTools.CleanFolders([Path], OldOnly ? DateTime.UtcNow.AddDays(-2) : DateTime.MaxValue, remove, TemporaryRoot ? Path : null);
+    internal CleanResult Scan(bool remove, CancellationToken token = default, Dictionary<string, FileStamp>? preview = null) =>
+        DiskTools.CleanFolders([Path], OldOnly ? DateTime.UtcNow.AddDays(-2) : DateTime.MaxValue, remove, TemporaryRoot ? Path : null, token, preview);
 }
 
-internal sealed record CleanupCandidate(CleanupTarget Target, CleanResult Estimate);
+internal sealed record CleanupCandidate(CleanupTarget Target, CleanResult Estimate, Dictionary<string, FileStamp> Preview)
+{
+    internal static CleanupCandidate Inspect(CleanupTarget target, CancellationToken token = default)
+    {
+        Dictionary<string, FileStamp> files = new(StringComparer.Ordinal);
+        return new(target, target.Scan(false, token, files), files);
+    }
+}
 
 internal static class KnownCleanup
 {
-    internal static CleanupCandidate[] Preview(string? preferredPath) => Targets().Select(target => new CleanupCandidate(target, target.Scan(remove: false)))
-        .Where(candidate => candidate.Estimate.Files > 0)
-        .OrderByDescending(candidate => DiskTools.Paths.Equals(candidate.Target.Path, preferredPath))
-        .ThenByDescending(candidate => candidate.Estimate.Bytes).ToArray();
+    internal static CleanupCandidate[] Preview(string? preferredPath, CancellationToken token = default,
+        IProgress<(int Checked, int Total, long Bytes)>? progress = null)
+    {
+        token.ThrowIfCancellationRequested();
+        var targets = Targets().ToArray();
+        List<CleanupCandidate> found = [];
+        long size = 0;
+        for (int i = 0; i < targets.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var candidate = CleanupCandidate.Inspect(targets[i], token);
+            if (candidate.Estimate.Files > 0) found.Add(candidate);
+            size += candidate.Estimate.Bytes;
+            progress?.Report((i + 1, targets.Length, size));
+        }
+        return found.OrderByDescending(c => DiskTools.Paths.Equals(c.Target.Path, preferredPath))
+            .ThenByDescending(c => c.Estimate.Bytes).ToArray();
+    }
 
     internal static CleanResult Apply(CleanupCandidate[] selected)
     {
@@ -30,7 +51,7 @@ internal static class KnownCleanup
                 skipped++;
                 continue;
             }
-            var result = current.Scan(remove: true);
+            var result = current.Scan(remove: true, preview: item.Preview);
             bytes += result.Bytes;
             files += result.Files;
             skipped += result.Skipped;

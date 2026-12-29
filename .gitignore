@@ -1,3 +1,5 @@
+tests/obj/
+tests/bin/
 src/bin/
 src/obj/
 /release/

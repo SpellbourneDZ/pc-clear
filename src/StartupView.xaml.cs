@@ -20,7 +20,7 @@ public partial class StartupView : UserControl
     {
         busy = true;
         Toggle.IsEnabled = Reload.IsEnabled = false;
-        Info.Text = "Загрузка автозагрузки…";
+        Info.Text = "Ищем программы, которые запускаются вместе с Windows…";
         try
         {
             var entries = await Task.Run(StartupTools.Read);
@@ -28,7 +28,7 @@ public partial class StartupView : UserControl
             if (previous is not null)
                 Entries.SelectedItem = entries.FirstOrDefault(item => item.Source == previous.Source && item.Name == previous.Name);
             Info.Text = entries.Length == 0 ? "Записи автозагрузки не найдены." :
-                "В столбце «Задержка» показаны измерения из журнала Windows, когда они доступны.";
+                "Выберите программу. Её можно отключить и позже вернуть. Прочерк в столбце «Задержка» означает, что Windows не измерила время запуска.";
         }
         catch (Exception ex) when (DiskTools.FileError(ex)) { Info.Text = ex.Message; }
         finally { busy = false; Reload.IsEnabled = true; UpdateSelection(); }
@@ -42,13 +42,18 @@ public partial class StartupView : UserControl
         if (Entries.SelectedItem is not StartupEntry entry)
         {
             Toggle.IsEnabled = false;
+            Toggle.Content = "Отключить запуск";
+            Entries.ToolTip = null;
             return;
         }
-        Toggle.Content = entry.Stored ? "Включить" : "Отключить";
+        Toggle.Content = entry.Stored ? "Вернуть в автозагрузку" : "Отключить запуск";
         Toggle.IsEnabled = !busy && entry.CanEdit && (entry.Stored || !entry.WindowsDisabled);
         if (!busy)
             Info.Text = entry.WindowsDisabled && !entry.Stored ? "Эту запись можно включить в параметрах Windows."
-                : !entry.CanEdit ? "Для изменения этой записи нужны права администратора." : entry.Command;
+                : !entry.CanEdit ? "Для изменения этой записи нужны права администратора." : entry.Stored
+                    ? $"«{entry.Name}» можно вернуть в автозагрузку. Программа откроется при следующем входе в Windows"
+                    : $"«{entry.Name}» останется на компьютере. Если отключить автозапуск, её по-прежнему можно открыть вручную";
+        Entries.ToolTip = entry.Source.Label;
     }
 
     private async void Change_Click(object sender, RoutedEventArgs e)
@@ -85,24 +90,5 @@ public partial class StartupView : UserControl
     {
         try { using var process = Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }); }
         catch (Win32Exception ex) { Info.Text = ex.Message; }
-    }
-}
-
-internal sealed class StartupWindow : Window
-{
-    internal StartupWindow(Window owner)
-    {
-        var view = new StartupView();
-        Owner = owner;
-        Title = "Автозагрузка";
-        Width = 900;
-        Height = 525;
-        MinWidth = 665;
-        MinHeight = 390;
-        ShowInTaskbar = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Content = view;
-        Loaded += async (_, _) => await view.RefreshAsync();
-        Closing += (_, e) => e.Cancel = view.Changing;
     }
 }
